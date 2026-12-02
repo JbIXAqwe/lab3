@@ -8,7 +8,7 @@
 
 class TArithmeticExpression {
 public:
-    TArithmeticExpression(std::string str_infix);
+    TArithmeticExpression(std::string expression);
 
     std::vector<char> GetOperands() const;
     std::string GetInfix() const;

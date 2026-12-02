@@ -44,92 +44,94 @@ double ReadNumber(const std::string& token) {
 }
 }
 
-TArithmeticExpression::TArithmeticExpression(std::string str_infix)
-    : infix(std::move(str_infix)) {
+TArithmeticExpression::TArithmeticExpression(std::string expression)
+    : infix(std::move(expression)) {
     ToPostfix();
 }
 
 void TArithmeticExpression::ToPostfix() {
     Stack<char> operators(infix.size());
-    // После начала строки, открывающей скобки и операции ждём операнд.
-    bool needsOperand = true;
+    bool expectOperand = true;
 
-    const auto emitOperator = [&]() {
+    const auto writeOperator = [&operators, this]() {
         postfix.emplace_back(1, operators.Top());
         operators.Pop();
     };
 
-    for (std::size_t index = 0; index < infix.size();) {
-        const char symbol = infix[index++];
+    for (std::size_t pos = 0; pos < infix.size();) {
+        const char symbol = infix[pos++];
         if (std::isspace(static_cast<unsigned char>(symbol))) {
             continue;
         }
 
         if (IsVariable(symbol) || IsDigit(symbol) || symbol == '.') {
-            if (!needsOperand) {
+            if (!expectOperand) {
                 throw std::invalid_argument("Expected an operator");
             }
 
             if (IsVariable(symbol)) {
                 operands.insert(symbol);
                 postfix.emplace_back(1, symbol);
-            }
-            else {
-                const std::size_t start = index - 1;
-                while (index < infix.size() &&
-                       (IsDigit(infix[index]) || infix[index] == '.')) {
-                    ++index;
+            } else {
+                const std::size_t start = pos - 1;
+                while (pos < infix.size() &&
+                       (IsDigit(infix[pos]) || infix[pos] == '.')) {
+                    ++pos;
                 }
-                std::string token = infix.substr(start, index - start);
-                ReadNumber(token);
-                postfix.push_back(std::move(token));
+                std::string number = infix.substr(start, pos - start);
+                ReadNumber(number);
+                postfix.push_back(std::move(number));
             }
-            needsOperand = false;
+            expectOperand = false;
+            continue;
         }
-        else if (symbol == '(') {
-            if (!needsOperand) {
+
+        if (symbol == '(') {
+            if (!expectOperand) {
                 throw std::invalid_argument("Expected an operator before '('");
             }
             operators.Push(symbol);
+            continue;
         }
-        else if (symbol == ')') {
-            if (needsOperand) {
+
+        if (symbol == ')') {
+            if (expectOperand) {
                 throw std::invalid_argument("Expected an operand before ')'");
             }
-            // Открывающая скобка ограничивает операции внутри этой пары.
             while (!operators.IsEmpty() && operators.Top() != '(') {
-                emitOperator();
+                writeOperator();
             }
             if (operators.IsEmpty()) {
                 throw std::invalid_argument("Unmatched ')'");
             }
             operators.Pop();
+            continue;
         }
-        else if (Priority(symbol) > 0) {
-            if (needsOperand) {
-                throw std::invalid_argument("Expected an operand before the operator");
-            }
-            // Равный приоритет означает вычисление слева направо.
-            while (!operators.IsEmpty() &&
-                   Priority(operators.Top()) >= Priority(symbol)) {
-                emitOperator();
-            }
-            operators.Push(symbol);
-            needsOperand = true;
-        }
-        else {
+
+        const int priority = Priority(symbol);
+        if (priority == 0) {
             throw std::invalid_argument("Unexpected character: " + std::string(1, symbol));
         }
+        if (expectOperand) {
+            throw std::invalid_argument("Expected an operand before the operator");
+        }
+
+        // При равном приоритете сначала выполняется операция слева.
+        while (!operators.IsEmpty() && Priority(operators.Top()) >= priority) {
+            writeOperator();
+        }
+        operators.Push(symbol);
+        expectOperand = true;
     }
 
-    if (needsOperand) {
+    if (expectOperand) {
         throw std::invalid_argument("Expected an operand");
     }
     while (!operators.IsEmpty()) {
         if (operators.Top() == '(') {
             throw std::invalid_argument("Unmatched '('");
         }
-        emitOperator();
+        writeOperator();
     }
 }
 
@@ -156,7 +158,7 @@ std::string TArithmeticExpression::GetPostfix() const {
 }
 
 double TArithmeticExpression::Calculate(const std::map<char, double>& values) {
-    Stack<double> result(postfix.size());
+    Stack<double> numbers(postfix.size());
     for (const auto& token : postfix) {
         const char symbol = token.front();
         if (IsVariable(symbol)) {
@@ -164,37 +166,39 @@ double TArithmeticExpression::Calculate(const std::map<char, double>& values) {
             if (value == values.end()) {
                 throw std::invalid_argument("Missing value for variable " + token);
             }
-            result.Push(value->second);
+            numbers.Push(value->second);
+            continue;
         }
-        else if (token.size() == 1 && Priority(symbol) > 0) {
-            // Правый операнд попал в стек позже левого и лежит сверху.
-            const double right = result.Top();
-            result.Pop();
-            const double left = result.Top();
-            result.Pop();
 
-            switch (symbol) {
-            case '+':
-                result.Push(left + right);
-                break;
-            case '-':
-                result.Push(left - right);
-                break;
-            case '*':
-                result.Push(left * right);
-                break;
-            case '/':
-                if (right == 0.0) {
-                    throw std::domain_error("Division by zero");
-                }
-                result.Push(left / right);
-                break;
-            }
+        if (Priority(symbol) == 0) {
+            numbers.Push(ReadNumber(token));
+            continue;
         }
-        else {
-            result.Push(ReadNumber(token));
+
+        // Сверху правый операнд. Для деления и вычитания порядок важен.
+        const double right = numbers.Top();
+        numbers.Pop();
+        const double left = numbers.Top();
+        numbers.Pop();
+
+        switch (symbol) {
+        case '+':
+            numbers.Push(left + right);
+            break;
+        case '-':
+            numbers.Push(left - right);
+            break;
+        case '*':
+            numbers.Push(left * right);
+            break;
+        case '/':
+            if (right == 0.0) {
+                throw std::domain_error("Division by zero");
+            }
+            numbers.Push(left / right);
+            break;
         }
     }
 
-    return result.Top();
+    return numbers.Top();
 }
