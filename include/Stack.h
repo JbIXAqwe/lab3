@@ -1,52 +1,49 @@
-#ifndef __STACK_H__
-#define __STACK_H__
+#ifndef STACK_H
+#define STACK_H
 
 #include <cstddef>
 #include <stdexcept>
+#include <vector>
 
 template <class T>
-class Stack
-{
-private:
-    int top;
-    size_t sz;
-    T* pMem;
-
+class Stack {
 public:
-    Stack(size_t n = 1) : sz(n), top(-1), pMem(new T[n]) {}
-
-    ~Stack() {
-        delete[] pMem;
+    Stack(std::size_t capacity = 1) : capacity(capacity) {
+        elements.reserve(capacity);
     }
 
     bool IsEmpty() const {
-        return top == -1;
+        return elements.empty();
     }
 
     bool IsFull() const {
-        return top == static_cast<int>(sz) - 1;
+        return elements.size() == capacity;
     }
 
-    void Push(const T& val) {
+    void Push(const T& value) {
         if (IsFull()) {
             throw std::overflow_error("Stack is full");
         }
-        pMem[++top] = val;
+        elements.push_back(value);
     }
 
     void Pop() {
         if (IsEmpty()) {
             throw std::underflow_error("Stack is empty");
         }
-        --top;
+        elements.pop_back();
     }
 
     T Top() const {
         if (IsEmpty()) {
             throw std::underflow_error("Stack is empty");
         }
-        return pMem[top];
+        return elements.back();
     }
+
+private:
+    std::size_t capacity;
+    std::vector<T> elements;
 };
 
 #endif

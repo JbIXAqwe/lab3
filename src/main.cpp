@@ -1,26 +1,44 @@
+#include <exception>
 #include <iostream>
-#include <clocale>
-#include <gtest/gtest.h> // Подключаем GTest
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
 #include "TArithmetic.h"
 
-// Твой обычный код программы (например, демонстрация работы)
-void RunMyProgram() {
-    TArithmeticExpression expr("(a+b)*c");
-    std::map<char, double> vars = { { 'a', 2.0 },{ 'b', 3.0 },{ 'c', 4.0 } };
-    std::cout << "Result of (a+b)*c: " << expr.Calculate(vars) << std::endl;
-}
+int main() {
+    std::cout << "Enter an expression: ";
+    std::string line;
+    if (!std::getline(std::cin, line)) {
+        return 0;
+    }
 
-// Главная функция
-int main(int argc, char** argv) {
-    setlocale(LC_ALL, "Russian");
+    try {
+        TArithmeticExpression expression(line);
+        std::cout << "Postfix: " << expression.GetPostfix() << '\n';
 
-    std::cout << "=== ЗАПУСК ОСНОВНОЙ ПРОГРАММЫ ===" << std::endl;
-    RunMyProgram(); // Вызов твоей логики
+        std::map<char, double> values;
+        for (char variable : expression.GetOperands()) {
+            std::cout << variable << " = ";
+            if (!std::getline(std::cin, line)) {
+                throw std::invalid_argument("Missing variable value");
+            }
 
-    std::cout << "\n=== ЗАПУСК ТЕСТОВ ===" << std::endl;
-    // Инициализируем GTest
-    ::testing::InitGoogleTest(&argc, argv);
+            std::istringstream input(line);
+            double value;
+            char extra;
+            if (!(input >> value) || input >> extra) {
+                throw std::invalid_argument("Enter a number for the variable");
+            }
+            values.emplace(variable, value);
+        }
 
-    // Запускаем все тесты, которые найдены в проекте
-    return RUN_ALL_TESTS();
+        const double result = expression.Calculate(values);
+        std::cout << "Result: " << result << '\n';
+    }
+    catch (const std::exception& error) {
+        std::cerr << "Error: " << error.what() << '\n';
+        return 1;
+    }
 }
